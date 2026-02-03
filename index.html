@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Will You Be My Valentine?</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      background: linear-gradient(135deg, #ff6b9a, #ff9a6b);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      overflow: hidden;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(12px);
+      border-radius: 20px;
+      padding: 40px 30px;
+      width: 90%;
+      max-width: 420px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+      position: relative;
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 2rem;
+    }
+
+    p {
+      font-size: 1.1rem;
+      margin-bottom: 30px;
+    }
+
+    .buttons {
+      position: relative;
+      height: 130px;
+    }
+
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 14px 26px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+
+    #yesBtn {
+      background: #fff;
+      color: #ff4d7e;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.25);
+    }
+
+    #yesBtn:hover {
+      transform: scale(1.08);
+    }
+
+    #noBtn {
+      position: absolute;
+      background: #ff4d7e;
+      color: #fff;
+      left: auto;
+      top: auto;
+      transition: left 0.12s ease, top 0.12s ease, transform 0.12s ease;
+      z-index: 999;
+    }
+
+    .result {
+      margin-top: 25px;
+      font-size: 1.3rem;
+      font-weight: 600;
+      display: none;
+    }
+
+    .heart {
+      font-size: 2.5rem;
+      animation: pop 0.8s ease infinite alternate;
+      display: inline-block;
+    }
+
+    @keyframes pop {
+      from { transform: scale(1); }
+      to { transform: scale(1.2); }
+    }
+
+    .bg-overlay {
+      position: fixed;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transform: scale(1.03);
+      filter: blur(3px) brightness(0.95);
+      transition: opacity 0.9s ease, transform 0.9s ease, filter 0.9s ease;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .bg-overlay.show {
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0px) brightness(1);
+    }
+
+    .card {
+      z-index: 3;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h1>💌 Hey Orleaa</h1>
+    <p>Will you be my Valentine?
+        i bet You can't click no.
+    </p>
+
+    <div class="buttons">
+      <button id="yesBtn">Yes 💖</button>
+      <button id="noBtn">No 🙈</button>
+    </div>
+
+    <div class="result" id="result">
+    Can't wait for you to be a fatty with me. Loveee You <br/>
+      <span class="heart">❤️</span>
+    </div>
+  </div>
+
+  <div id="bgPic" class="bg-overlay" aria-hidden="true"></div>
+  <canvas id="confetti"></canvas> 
+
+  <script>
+    const noBtn = document.getElementById("noBtn");
+    const yesBtn = document.getElementById("yesBtn");
+    const result = document.getElementById("result");
+
+    // Move "No" button when cursor gets close — keep it beside Yes and inside the .buttons area
+    const dangerRadius = 18; // px — very small, will dodge only when pointer is extremely close
+    let dodgeInterval = null;
+    let returnTimeout = null;
+    let mousePos = { x: 0, y: 0 };
+    const buttonsWrap = document.querySelector('.buttons');
+
+    function clamp(n, min, max) { return Math.min(Math.max(n, min), max); }
+
+    function placeNextToYes() {
+      const yesRect = yesBtn.getBoundingClientRect();
+      const wrapRect = buttonsWrap.getBoundingClientRect();
+
+      const left = yesRect.right - wrapRect.left + 10; // 10px gap to the right
+      const top = (yesRect.top - wrapRect.top) + (yesRect.height - noBtn.offsetHeight) / 2;
+
+      noBtn.style.left = clamp(left, 5, wrapRect.width - noBtn.offsetWidth - 5) + 'px';
+      noBtn.style.top = clamp(top, 5, wrapRect.height - noBtn.offsetHeight - 5) + 'px';
+    }
+
+    function dodge(mouseX, mouseY) {
+      const wrapRect = buttonsWrap.getBoundingClientRect();
+      const rect = noBtn.getBoundingClientRect();
+      const btnX = rect.left + rect.width / 2;
+      const btnY = rect.top + rect.height / 2;
+
+      const dist = Math.hypot(mouseX - btnX, mouseY - btnY);
+      const angle = Math.atan2(btnY - mouseY, btnX - mouseX);
+
+      // small move so the button stays near Yes but evades quickly
+      const moveAway = clamp((dangerRadius - dist) * 6 + 20, 20, 80);
+
+      let newLeft = rect.left + Math.cos(angle) * moveAway + (Math.random() - 0.5) * 20;
+      let newTop = rect.top + Math.sin(angle) * moveAway + (Math.random() - 0.5) * 20;
+
+      // convert to wrapper-relative coords and clamp so it never leaves .buttons
+      newLeft = clamp(newLeft - wrapRect.left, 5, wrapRect.width - rect.width - 5);
+      newTop = clamp(newTop - wrapRect.top, 5, wrapRect.height - rect.height - 5);
+
+      noBtn.style.left = newLeft + 'px';
+      noBtn.style.top = newTop + 'px';
+    }
+
+    // initial placement and on resize keep it next to yes
+    placeNextToYes();
+    window.addEventListener('resize', placeNextToYes);
+
+    document.addEventListener('mousemove', (e) => {
+      mousePos.x = e.clientX;
+      mousePos.y = e.clientY;
+
+      const rect = noBtn.getBoundingClientRect();
+      const btnX = rect.left + rect.width / 2;
+      const btnY = rect.top + rect.height / 2;
+      const dist = Math.hypot(mousePos.x - btnX, mousePos.y - btnY);
+
+      if (dist < dangerRadius) {
+        // cancel any pending return and start dodging
+        clearTimeout(returnTimeout);
+        dodge(mousePos.x, mousePos.y);
+        if (!dodgeInterval) {
+          dodgeInterval = setInterval(() => {
+            dodge(mousePos.x, mousePos.y);
+          }, 120);
+        }
+      } else {
+        if (dodgeInterval) {
+          clearInterval(dodgeInterval);
+          dodgeInterval = null;
+        }
+        // gently return beside the Yes button after a short delay
+        clearTimeout(returnTimeout);
+        returnTimeout = setTimeout(placeNextToYes, 300);
+      }
+    });
+
+    const bgPic = document.getElementById('bgPic');
+    // Replace with your own image URL if you prefer
+    const BG_URL = '/Users/Richard/Desktop/html1/IMG_4205.jpeg';
+    function showBackground(url = BG_URL) {
+      bgPic.style.backgroundImage = `url('${url}')`;
+      bgPic.classList.add('show');
+    }
+
+    yesBtn.addEventListener("click", () => {
+      result.style.display = "block";
+      showBackground();
+      launchConfetti();
+    });
+
+    // Confetti — continuous and responsive
+    const canvas = document.getElementById("confetti");
+    const ctx = canvas.getContext("2d");
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resizeCanvas();
+
+    const CONFETTI_COUNT = 200;
+    const confetti = Array.from({ length: CONFETTI_COUNT }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height - canvas.height,
+      r: Math.random() * 6 + 4,
+      d: Math.random() * 150,
+      speed: Math.random() * 1.8 + 1.2,
+      color: `hsl(${Math.random() * 360}, 80%, 60%)`
+    }));
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      // keep confetti inside bounds
+      confetti.forEach(c => {
+        c.x = Math.min(c.x, canvas.width + 20);
+        c.y = Math.min(c.y, canvas.height + 20);
+      });
+    });
+
+    let confettiRunning = false;
+    function launchConfetti() {
+      if (confettiRunning) return; // avoid multiple loops
+      confettiRunning = true;
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        confetti.forEach(c => {
+          ctx.beginPath();
+          ctx.fillStyle = c.color;
+          ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // update position
+          c.y += Math.cos(c.d * 0.05) + c.speed;
+          c.x += Math.sin(c.d * 0.03) * 0.7;
+          c.d += 0.02;
+
+          // when off-screen, recycle from top with random x
+          if (c.y > canvas.height + 20) {
+            c.y = -10 - Math.random() * 120;
+            c.x = Math.random() * canvas.width;
+            c.d = Math.random() * 150;
+            c.speed = Math.random() * 1.8 + 1.2;
+          }
+
+          if (c.x < -30) c.x = canvas.width + 30;
+          if (c.x > canvas.width + 30) c.x = -30;
+        });
+        requestAnimationFrame(draw);
+      }
+      draw();
+    }
+  </script>
+</body>
+</html>
